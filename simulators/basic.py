@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # SHARED APPLICATION STATE
 # =====================================
 LED_WAIT_TIME_MS = 1000
-
 led_states = {
     "Valve 1": "off",
     "Valve 2": "off",
@@ -20,13 +19,16 @@ led_states = {
     "Valve 2 Moving": "off",
 }
 
-led_colors = {
+led_colours = {
     "Valve 1": "red",
     "Valve 2": "red",
     "E-STOP": "grey",
     "Valve 1 Moving": "grey",
     "Valve 2 Moving": "grey",
 }
+
+DEFAULT_LED_STATES = led_states.copy()
+DEFAULT_LED_colourS = led_colours.copy()
 
 state_lock = threading.Lock()
 
@@ -83,7 +85,7 @@ for name, x, y in led_data:
     leds[name] = canvas.create_oval(
         x-20, y-10,
         x+20, y+30,
-        fill=led_colors[name],
+        fill=led_colours[name],
         outline="black",
         width=2
     )
@@ -93,10 +95,22 @@ for name, x, y in led_data:
 # LED CONTROL
 # =====================================
 
-def set_led(name, colour):
+def reset_state():
+    # with state_lock:
+        for key in led_states:
+            led_states[key] = DEFAULT_LED_STATES[key]
 
+        for key in led_colours:
+            led_colours[key] = DEFAULT_LED_colourS[key]
+            canvas.itemconfig(
+                leds[key],
+                fill=led_colours[key]
+            )
+
+
+def set_led(name, colour):
     with state_lock:
-        led_colors[name] = colour
+        led_colours[name] = colour
 
     canvas.itemconfig(
         leds[name],
@@ -129,12 +143,8 @@ def blink_estop():
 
     if get_state("E-STOP") == "on":
         new_colour = "yellow" if current == "red" else "red"
-    else:
-        new_colour = "grey"
-
-    set_led("E-STOP", new_colour)
-
-    root.after(500, blink_estop)
+        set_led("E-STOP", new_colour)
+        root.after(500, blink_estop)
 
 
 # =====================================
@@ -191,7 +201,7 @@ def create_button(name, x, y, shape, colour, key, led, function, i_led=None):
 
     def action(event=None, duration_ms=0):
 
-        # Duration is available for future
+        # Duration for future
         # short-press / long-press logic.
 
         print(f"{name} triggered. Duration: {duration_ms} ms")
@@ -219,12 +229,14 @@ def create_button(name, x, y, shape, colour, key, led, function, i_led=None):
                 case "E-STOP":
                     if get_state("E-STOP") == "off":
                         set_state("E-STOP", "on")
+                        blink_estop()
 
                 case "reset":
                     set_state("E-STOP", "off")
+                    set_led("E-STOP", "grey")
 
                 case _:
-                    set_led(led, "grey")
+                    pass
 
         # Block normal operation while E-STOP is active
 
@@ -338,8 +350,6 @@ def process_http_commands():
             action = key_actions.get(key)
 
             if action is not None:
-
-                # Execute action on Tkinter main thread
                 action(duration_ms=duration_ms)
 
     except queue.Empty:
@@ -385,6 +395,15 @@ class RequestHandler(BaseHTTPRequestHandler):
                     "leds": led_states.copy()
                 }
 
+            self.send_json(200, response)
+        elif self.path == "/reset":
+
+            with state_lock:
+                print("Resetting state...")
+                reset_state()
+                response = {
+                    "state": "Reset. Request status to confirm."
+                }
             self.send_json(200, response)
 
         else:
@@ -484,7 +503,7 @@ class RequestHandler(BaseHTTPRequestHandler):
 # =====================================
 
 server = ThreadingHTTPServer(
-    ("127.0.0.1", 8000),
+    ("0.0.0.0", 8000),
     RequestHandler
 )
 
@@ -495,7 +514,7 @@ server_thread = threading.Thread(
 
 server_thread.start()
 
-print("HTTP server running at http://127.0.0.1:8000")
+print("HTTP server running at http://0.0.0.0:8000")
 
 
 # =====================================
