@@ -75,7 +75,7 @@ root = tk.Tk()
 root.title("Machine Operator Panel")
 root.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}")
 root.configure(bg="#25282c")
-root.resizable(False, False)
+# root.resizable(False, False)
 
 canvas = tk.Canvas(
     root,
